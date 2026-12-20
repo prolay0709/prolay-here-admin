@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PROLAY HERE Admin Panel</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090d18;--panel:#111a2b;--line:#26344d;--text:#f4f7ff;--muted:#9aa9c2;--blue:#3978f6;--red:#e34b5f;--green:#20b981}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(150deg,#101a31,#080c16 55%);font-family:Arial,sans-serif;color:var(--text);min-height:100vh;padding:22px}
+    .wrap{max-width:900px;margin:auto}.brand{font-size:25px;font-weight:800;letter-spacing:.5px;margin:10px 0 5px}.sub{color:var(--muted);margin:0 0 22px}
+    .card{background:rgba(17,26,43,.96);border:1px solid var(--line);border-radius:16px;padding:20px;margin:14px 0;box-shadow:0 12px 30px #0003}
+    h2{font-size:19px;margin:0 0 16px}label{display:block;color:var(--muted);font-size:14px;margin:12px 0 7px}
+    input{width:100%;padding:13px;border-radius:10px;border:1px solid var(--line);background:#0b1220;color:white;font-size:15px}
+    button{border:0;border-radius:10px;padding:12px 16px;background:var(--blue);color:white;font-weight:700;font-size:14px;cursor:pointer;margin-top:12px}
+    button.secondary{background:#26344d}button.danger{background:#a92d43}button.success{background:#087c5b}
+    .hidden{display:none!important}.msg{margin-top:12px;color:#ffd27a;white-space:pre-wrap}.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .stat{background:#0b1425;border:1px solid var(--line);padding:16px;border-radius:12px}.stat strong{display:block;font-size:28px;margin-top:7px}
+    .keyrow{border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0;background:#0b1425;overflow-wrap:anywhere}
+    .keytop{display:flex;justify-content:space-between;gap:12px;align-items:center}.keyname{font-weight:700;font-size:16px}.meta{color:var(--muted);font-size:13px;line-height:1.6;margin-top:8px}
+    .pill{font-size:12px;border-radius:20px;padding:5px 9px;background:#153d32;color:#7df0bf}.pill.off{background:#49212a;color:#ff9aa7}
+    .actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{margin-top:10px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.topline{display:flex;justify-content:space-between;align-items:center;gap:10px}
+    @media(max-width:560px){body{padding:14px}.card{padding:16px}.row{grid-template-columns:1fr}.keytop{align-items:flex-start;flex-direction:column}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">PROLAY HERE</div>
+  <p class="sub">Admin Control Panel</p>
+
+  <section id="loginCard" class="card">
+    <h2>Admin Login</h2>
+    <label for="email">Admin Email</label>
+    <input id="email" type="email" autocomplete="username" placeholder="তোমার Admin email">
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="Password">
+    <button id="loginBtn">Login</button>
+    <div id="loginMsg" class="msg"></div>
+  </section>
+
+  <main id="dashboard" class="hidden">
+    <div class="topline">
+      <h2>Dashboard</h2>
+      <button id="logoutBtn" class="secondary">Logout</button>
+    </div>
+    <section class="card">
+      <div class="stats">
+        <div class="stat">Total Keys<strong id="totalKeys">0</strong></div>
+        <div class="stat">Active Keys<strong id="activeKeys">0</strong></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Create Login Key</h2>
+      <label for="newKey">Login Key</label>
+      <input id="newKey" type="text" placeholder="যেমন: PROLAY-12345">
+      <label for="expiry">Expiry Date &amp; Time</label>
+      <input id="expiry" type="datetime-local">
+      <button id="createBtn" class="success">Create Key</button>
+      <div id="createMsg" class="msg"></div>
+    </section>
+
+    <section class="card">
+      <h2>Manage Login Keys</h2>
+      <div id="keysList">Loading...</div>
+    </section>
+  </main>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+  // Firebase Web App configuration for PROLAY HERE
+  const firebaseConfig = {
+    apiKey: "AIzaSyD609Wzxr5YYjnxpeUhpErXkdHJ-yUdlno",
+    authDomain: "prolay-here.firebaseapp.com",
+    databaseURL: "https://prolay-here-default-rtdb.firebaseio.com",
+    projectId: "prolay-here",
+    storageBucket: "prolay-here.firebasestorage.app",
+    messagingSenderId: "515511161851",
+    appId: "1:515511161851:web:de8e2922a25fbc3396315e",
+    measurementId: "G-8B3HQNRDE0"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.database();
+
+  const $ = id => document.getElementById(id);
+  const loginCard = $("loginCard"), dashboard = $("dashboard");
+
+  function showLogin(message="") {
+    loginCard.classList.remove("hidden");
+    dashboard.classList.add("hidden");
+    $("loginMsg").textContent = message;
+  }
+  function showDashboard() {
+    loginCard.classList.add("hidden");
+    dashboard.classList.remove("hidden");
+    loadKeys();
+  }
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+  function readableDate(ms) {
+    if (!ms) return "Not set";
+    return new Date(ms).toLocaleString();
+  }
+
+  async function verifyAdmin(user) {
+    const snap = await db.ref("admins/" + user.uid).once("value");
+    return snap.val() === true;
+  }
+
+  $("loginBtn").addEventListener("click", async () => {
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    $("loginMsg").textContent = "Logging in...";
+    try {
+      const result = await auth.signInWithEmailAndPassword(email, password);
+      const allowed = await verifyAdmin(result.user);
+      if (!allowed) {
+        await auth.signOut();
+        showLogin("এই account Admin হিসেবে অনুমোদিত নয়।");
+        return;
+      }
+      $("loginMsg").textContent = "";
+      showDashboard();
+    } catch (error) {
+      $("loginMsg").textContent = error.message;
+    }
+  });
+
+  $("logoutBtn").addEventListener("click", () => auth.signOut());
+
+  auth.onAuthStateChanged(async user => {
+    if (!user) { showLogin(); return; }
+    try {
+      if (await verifyAdmin(user)) showDashboard();
+      else { await auth.signOut(); showLogin("এই account Admin হিসেবে অনুমোদিত নয়।"); }
+    } catch (error) {
+      await auth.signOut();
+      showLogin("Admin যাচাই করা যায়নি: " + error.message);
+    }
+  });
+
+  async function loadKeys() {
+    $("keysList").textContent = "Loading...";
+    try {
+      const snap = await db.ref("keys").once("value");
+      const data = snap.val() || {};
+      const entries = Object.entries(data).filter(([id, item]) => item && typeof item === "object" && item.key);
+      const now = Date.now();
+      const active = entries.filter(([id, item]) => !item.blocked && Number(item.expiryAt) > now).length;
+      $("totalKeys").textContent = entries.length;
+      $("activeKeys").textContent = active;
+      if (!entries.length) { $("keysList").textContent = "এখনও কোনো Login Key তৈরি হয়নি।"; return; }
+      $("keysList").innerHTML = "";
+      entries.sort((a,b) => (Number(b[1].createdAt)||0) - (Number(a[1].createdAt)||0)).forEach(([id,item]) => {
+        const expired = !Number(item.expiryAt) || Number(item.expiryAt) <= now;
+        const disabled = !!item.blocked || expired;
+        const row = document.createElement("div");
+        row.className = "keyrow";
+        row.innerHTML = `
+          <div class="keytop">
+            <div class="keyname">${escapeHtml(item.key)}</div>
+            <span class="pill ${disabled ? "off" : ""}">${item.blocked ? "Blocked" : (expired ? "Expired" : "Active")}</span>
+          </div>
+          <div class="meta">Expiry: ${escapeHtml(readableDate(Number(item.expiryAt)))}<br>Created: ${escapeHtml(readableDate(Number(item.createdAt)))}</div>
+          <div class="actions">
+            <button class="secondary" data-action="toggle" data-id="${escapeHtml(id)}">${item.blocked ? "Unblock" : "Block"}</button>
+            <button class="danger" data-action="delete" data-id="${escapeHtml(id)}">Delete</button>
+          </div>`;
+        $("keysList").appendChild(row);
+      });
+    } catch (error) {
+      $("keysList").textContent = "Keys load হয়নি: " + error.message;
+    }
+  }
+
+  $("createBtn").addEventListener("click", async () => {
+    const key = $("newKey").value.trim();
+    const expiryValue = $("expiry").value;
+    const msg = $("createMsg");
+    if (!key || !expiryValue) { msg.textContent = "Login Key এবং Expiry Date/Time দুটোই দাও।"; return; }
+    if (/[.#$\\[\\]\\/]/.test(key)) { msg.textContent = "Key-তে . # $ [ ] / ব্যবহার করা যাবে না।"; return; }
+    const expiryAt = new Date(expiryValue).getTime();
+    if (!Number.isFinite(expiryAt) || expiryAt <= Date.now()) { msg.textContent = "ভবিষ্যতের Expiry Date/Time নির্বাচন করো।"; return; }
+    msg.textContent = "Creating...";
+    try {
+      const existing = await db.ref("keys").orderByChild("key").equalTo(key).once("value");
+      if (existing.exists()) { msg.textContent = "এই Login Key আগে থেকেই আছে।"; return; }
+      const ref = db.ref("keys").push();
+      await ref.set({key, expiryAt, blocked:false, createdAt:Date.now()});
+      $("newKey").value = "";
+      msg.textContent = "Login Key তৈরি হয়েছে।";
+      loadKeys();
+    } catch (error) { msg.textContent = "তৈরি করা যায়নি: " + error.message; }
+  });
+
+  $("keysList").addEventListener("click", async event => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    const id = button.dataset.id, action = button.dataset.action;
+    if (!id || !confirm(action === "delete" ? "এই Login Key মুছে ফেলবে?" : "Key-এর Block status পরিবর্তন করবে?")) return;
+    try {
+      if (action === "delete") await db.ref("keys/" + id).remove();
+      if (action === "toggle") {
+        const snap = await db.ref("keys/" + id + "/blocked").once("value");
+        await db.ref("keys/" + id + "/blocked").set(!snap.val());
+      }
+      loadKeys();
+    } catch (error) { alert("কাজটি করা যায়নি: " + error.message); }
+  });
+</script>
+</body>
+</html>
